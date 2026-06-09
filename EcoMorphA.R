@@ -105,11 +105,14 @@
   plot_data_box <- itd_compare %>%
     pivot_longer(cols = all_of(cor_results$metric), names_to = "metric", values_to = "value") %>%
     filter(!is.na(ITD_hand), !is.na(value)) %>%
+    group_by(box, metric) %>%
+    filter(n() >= 3, dplyr::n_distinct(ITD_hand) >= 2) %>%   # guard geom_smooth lm
+    ungroup() %>%
     mutate(metric = factor(metric, levels = cor_results$metric))
   
   for (b in unique(plot_data_box$box)) {
-    box_data <- plot_data_box %>% filter(box == b)
-    box_annot <- annot_box %>% filter(box == b)
+    box_data  <- plot_data_box %>% filter(box == b)
+    box_annot <- annot_box %>% filter(box == b, metric %in% unique(box_data$metric))
     
     if (nrow(box_data) == 0 || nrow(box_annot) == 0) next
     
@@ -135,7 +138,6 @@
       theme(strip.text = element_text(face = "bold", size = 7))
     print(p)
   }
-  
   #### Summary Table: Per-Box Per-Metric Pearson r and n ####
   summary_r <- annot_box %>%
     select(box, metric, r) %>%
@@ -367,3 +369,164 @@
     )
   
   ggsave("thorax_width_ITD.png", width = 10, height = 8, dpi = 300)
+
+  #### Standalone Plot: Body Area (mm²) — Publication Ready V2 ####
+  
+  library(ggplot2)
+  
+  body_area_col <- names(batch_results_new)[
+    grepl("body_area", names(batch_results_new), ignore.case = TRUE) &
+      grepl("cm", names(batch_results_new), ignore.case = TRUE)
+  ]
+  
+  itd_body_area <- inner_join(
+    calibration %>% select(Sample, ITD_hand = all_of(itd_col), Species),
+    batch_results_new %>% select(Sample, all_of(body_area_col)),
+    by = "Sample"
+  ) %>%
+    mutate(ITD_hand_cm = ITD_hand) %>%
+    pivot_longer(cols = all_of(body_area_col), names_to = "metric", values_to = "value") %>%
+    filter(!is.na(ITD_hand_cm), !is.na(value))
+  
+  annot_body_area <- itd_body_area %>%
+    summarise(
+      r = round(cor(ITD_hand_cm, value, use = "complete.obs"), 3),
+      n = n()
+    )
+  
+  species_palette <- c(
+    "Bombus impatiens"        = "#E69F00",
+    "Dolichovespula Maculata" = "#009E73",
+    "Xylocopa virginica"      = "#0072B2"
+  )
+  
+  ggplot(itd_body_area, aes(x = ITD_hand_cm, y = value, color = Species, fill = Species)) +
+    geom_point(alpha = 0.55, size = 2, shape = 21, stroke = 0.3, color = "white") +
+    geom_smooth(aes(group = 1), method = "lm", se = TRUE,
+                color = "black", fill = "grey75", linewidth = 0.9, alpha = 0.25) +
+    annotate("text",
+             x     = -Inf, y = Inf,
+             label = paste0("r = ", annot_body_area$r, "\nn = ", annot_body_area$n),
+             hjust = -0.12, vjust = 1.4,
+             size  = 6, fontface = "italic", color = "grey25") +
+    scale_color_manual(
+      values = species_palette,
+      labels = expression(italic("Bombus impatiens"),
+                          italic("Dolichovespula maculata"),
+                          italic("Xylocopa virginica"))
+    ) +
+    scale_fill_manual(
+      values = species_palette,
+      labels = expression(italic("Bombus impatiens"),
+                          italic("Dolichovespula maculata"),
+                          italic("Xylocopa virginica"))
+    ) +
+    labs(
+      x     = "Intertegular Distance (mm)",
+      y     = expression("Body Area (mm"^2*")"),
+      color = NULL,
+      fill  = NULL
+    ) +
+    theme_classic(base_size = 14) +
+    theme(
+      axis.title        = element_text(size = 22, color = "grey15"),
+      axis.text.x       = element_text(size = 17, color = "grey25", margin = margin(t = 6)),
+      axis.text.y       = element_text(size = 17, color = "grey25", margin = margin(r = 6)),
+      axis.line         = element_line(color = "grey40", linewidth = 0.4),
+      axis.ticks        = element_line(color = "grey40", linewidth = 0.4),
+      legend.position   = "bottom",
+      legend.background = element_rect(fill = alpha("white", 0.7), color = NA),
+      legend.text       = element_text(size = 15),
+      legend.key.size   = unit(0.8, "cm"),
+      legend.spacing.x  = unit(0.3, "cm"),
+      plot.margin       = margin(12, 16, 8, 8)
+    ) +
+    guides(
+      fill  = guide_legend(override.aes = list(size = 5, shape = 21, stroke = 0.3)),
+      color = guide_legend(override.aes = list(size = 5, shape = 21, stroke = 0.3))
+    )
+  
+  ggsave("body_area_ITD.png", width = 12, height = 8.5, dpi = 300)
+  ggsave("body_area_ITD.png", width = 8.5, height = 6.5, dpi = 300)
+  
+  
+  #### Standalone Plot: Thorax Width (mm) — Publication Ready V2 ####
+  
+  library(ggplot2)
+  
+  thorax_width_col <- names(batch_results_new)[
+    grepl("thorax_width", names(batch_results_new), ignore.case = TRUE) &
+      grepl("cm", names(batch_results_new), ignore.case = TRUE)
+  ]
+  
+  itd_thorax_width <- inner_join(
+    calibration %>% select(Sample, ITD_hand = all_of(itd_col), Species),
+    batch_results_new %>% select(Sample, all_of(thorax_width_col)),
+    by = "Sample"
+  ) %>%
+    mutate(ITD_hand_cm = ITD_hand) %>%
+    pivot_longer(cols = all_of(thorax_width_col), names_to = "metric", values_to = "value") %>%
+    filter(!is.na(ITD_hand_cm), !is.na(value))
+  
+  annot_thorax_width <- itd_thorax_width %>%
+    summarise(
+      r = round(cor(ITD_hand_cm, value, use = "complete.obs"), 3),
+      n = n()
+    )
+  
+  species_palette <- c(
+    "Bombus impatiens"        = "#E69F00",
+    "Dolichovespula Maculata" = "#009E73",
+    "Xylocopa virginica"      = "#0072B2"
+  )
+  
+  ggplot(itd_thorax_width, aes(x = ITD_hand_cm, y = value, color = Species, fill = Species)) +
+    geom_point(alpha = 0.55, size = 2, shape = 21, stroke = 0.3, color = "white") +
+    geom_smooth(aes(group = 1), method = "lm", se = TRUE,
+                color = "black", fill = "grey75", linewidth = 0.9, alpha = 0.25) +
+    annotate("text",
+             x     = -Inf, y = Inf,
+             label = paste0("r = ", annot_thorax_width$r, "\nn = ", annot_thorax_width$n),
+             hjust = -0.12, vjust = 1.4,
+             size  = 6, fontface = "italic", color = "grey25") +
+    scale_color_manual(
+      values = species_palette,
+      labels = expression(italic("Bombus impatiens"),
+                          italic("Dolichovespula maculata"),
+                          italic("Xylocopa virginica"))
+    ) +
+    scale_fill_manual(
+      values = species_palette,
+      labels = expression(italic("Bombus impatiens"),
+                          italic("Dolichovespula maculata"),
+                          italic("Xylocopa virginica"))
+    ) +
+    labs(
+      x     = "Intertegular Distance (mm)",
+      y     = "Thorax Width (mm)",
+      color = NULL,
+      fill  = NULL
+    ) +
+    theme_classic(base_size = 14) +
+    theme(
+      axis.title        = element_text(size = 22, color = "grey15"),
+      axis.text.x       = element_text(size = 17, color = "grey25", margin = margin(t = 6)),
+      axis.text.y       = element_text(size = 17, color = "grey25", margin = margin(r = 6)),
+      axis.line         = element_line(Vvcolor = "grey40", linewidth = 0.4),
+      axis.ticks        = element_line(color = "grey40", linewidth = 0.4),
+      legend.position   = "bottom",
+      legend.background = element_rect(fill = alpha("white", 0.7), color = NA),
+      legend.text       = element_text(size = 15),
+      legend.key.size   = unit(0.8, "cm"),
+      legend.spacing.x  = unit(0.3, "cm"),
+      plot.margin       = margin(12, 16, 8, 8)
+    ) +
+    guides(
+      fill  = guide_legend(override.aes = list(size = 5, shape = 21, stroke = 0.3)),
+      color = guide_legend(override.aes = list(size = 5, shape = 21, stroke = 0.3))
+    )
+  
+  ggsave("thorax_width_ITD.png", width = 12, height = 8.5, dpi = 300)
+  
+  ggsave("thorax_width_ITD.png", width = 8.5, height = 6.5, dpi = 300)
+  
